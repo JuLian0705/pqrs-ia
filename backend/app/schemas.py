@@ -1,6 +1,6 @@
 """Contratos de entrada y salida de la API (validados con Pydantic)."""
 from __future__ import annotations
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, PlainSerializer, field_validator
 
@@ -11,16 +11,20 @@ def _iso_utc(valor: datetime) -> str:
     return valor.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
-# Las fechas se guardan en UTC sin zona; se exponen con "Z" para que el
-# navegador las convierta bien a la hora de Colombia.
+# Las marcas de tiempo (timestamptz) se exponen en UTC con "Z" para que el
+# navegador las convierta bien a la hora de Colombia. fecha_vencimiento es una
+# fecha sin hora ("2026-12-07").
 FechaUTC = Annotated[datetime, PlainSerializer(_iso_utc, return_type=str)]
 
-EstadoLit = Literal["abierto", "en_proceso", "resuelto"]
-TipoLit = Literal["P", "Q", "R", "S"]
-CategoriaLit = Literal[
-    "facturacion", "soporte_tecnico", "entregas", "calidad_producto", "atencion_servicio", "datos_personales", "otro"
+EstadoLit = Literal[
+    "radicada", "en_area", "asignada", "en_gestion", "esperando_ciudadano",
+    "en_revision", "respondida", "cerrada", "trasladada",
 ]
+TipoLit = Literal["P", "Q", "R", "S"]
 PrioridadLit = Literal["baja", "media", "alta", "critica"]
+SemaforoLit = Literal["a_tiempo", "por_vencer", "vencida"]
+# Las categorías son de cada empresa (tabla categorias): se valida el formato aquí y la existencia en el servicio.
+CodigoCategoria = Annotated[str, Field(min_length=1, max_length=60, pattern=r"^[a-z0-9_]+$")]
 
 
 class _Base(BaseModel):
@@ -112,9 +116,12 @@ class PqrsClienteOut(BaseModel):
     tipo: str | None
     tipo_nombre: str | None
     area_nombre: str | None
-    estado: str
+    estado: EstadoLit
+    estado_nombre: str
     estado_ia: str
-    fecha_vencimiento: FechaUTC
+    fecha_vencimiento: date
+    dias_habiles_restantes: int | None  # None cuando el caso ya está respondido, cerrado o trasladado
+    semaforo: SemaforoLit | None
     creado_en: FechaUTC
     actualizado_en: FechaUTC
     resuelto_en: FechaUTC | None
@@ -129,14 +136,18 @@ class PqrsListaOut(BaseModel):
     asunto: str
     tipo: str | None
     categoria: str | None
+    categoria_nombre: str | None
     prioridad: str | None
-    estado: str
+    estado: EstadoLit
+    estado_nombre: str
     estado_ia: str
     clasificado_por: str | None
     area_nombre: str | None
     cliente_nombre: str
     asignado_a_nombre: str | None
-    fecha_vencimiento: FechaUTC
+    fecha_vencimiento: date
+    dias_habiles_restantes: int | None
+    semaforo: SemaforoLit | None
     vencida: bool
     creado_en: FechaUTC
 
@@ -149,10 +160,12 @@ class PqrsDetalleOut(PqrsListaOut):
     duracion_ia_ms: int | None
     error_ia: str | None
     area_id: int | None
+    categoria_id: int | None
     asignado_a_id: int | None
     cliente_email: str
     actualizado_en: FechaUTC
     resuelto_en: FechaUTC | None
+    cerrada_en: FechaUTC | None
     historial: list[HistorialOut] = []
 
 
@@ -161,13 +174,24 @@ class CambioEstadoIn(BaseModel):
     comentario: str | None = Field(default=None, max_length=3000)
 
 
+class EstadoCatalogoOut(BaseModel):
+    codigo: EstadoLit
+    etiqueta: str
+    final: bool
+    siguientes: list[EstadoLit]
+
+
 class ComentarioIn(BaseModel):
     mensaje: str = Field(min_length=2, max_length=3000)
     visible_cliente: bool = True
 
 
+class AsignacionIn(BaseModel):
+    usuario_id: int = Field(gt=0)
+
+
 class ReclasificacionIn(BaseModel):
     tipo: TipoLit
-    categoria: CategoriaLit
+    categoria: CodigoCategoria
     prioridad: PrioridadLit
     motivo: str | None = Field(default=None, max_length=500)

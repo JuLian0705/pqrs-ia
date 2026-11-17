@@ -66,11 +66,8 @@ class Settings:
     )
     precalentar_modelo: bool = field(default_factory=lambda: _bool("PRECALENTAR_MODELO", True))
 
-    # Negocio: plazo de respuesta en días hábiles (Ley 1755 de 2015, regla general)
-    dias_habiles_respuesta: int = field(default_factory=lambda: int(os.getenv("DIAS_HABILES_RESPUESTA", "15")))
+    # El plazo de respuesta ya no se configura aquí: lo calcula la base (politicas_plazo + festivos).
 
-    # Arranque
-    seed_demo: bool = field(default_factory=lambda: _bool("SEED_DEMO", True))
     cors_origenes: list[str] = field(
         default_factory=lambda: _lista("CORS_ORIGENES", "http://localhost:5173,http://localhost:8080")
         #default_factory=lambda: _lista("CORS_ORIGENES", "https://g6x4777s-11434.use.devtunnels.ms/")

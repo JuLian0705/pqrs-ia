@@ -10,12 +10,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 
 from app.config import settings
-from app.database import Base, SessionLocal, engine
 from app.deps import DB
 from app.models import Area
 from app.routers import asistente_ai, auth, gestion, pqrs
-from app.seed import asegurar_areas, cargar_demo
-from app.services import catalogo
+from app.schemas import EstadoCatalogoOut
+from app.services import catalogo, taxonomia
 from app.services.clasificador import ollama_disponible, precalentar_modelo
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -23,13 +22,8 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    # Esquema multiempresa: las tablas, las áreas y los datos demo los crean
-    # db/sql/valdren_todo_en_uno.sql y scripts/migrar_sqlite.py, no la API.
-    # Base.metadata.create_all(bind=engine)
-    # with SessionLocal() as db:
-    #     asegurar_areas(db)
-    #     if settings.seed_demo:
-    #         cargar_demo(db)
+    # Esquema multiempresa: las tablas, las áreas, las categorías y los datos demo
+    # los crean db/sql/valdren_todo_en_uno.sql y db/scripts/migrar_sqlite.py, no la API.
 
     # Carga el modelo de IA en segundo plano: la API arranca de inmediato y
     # la primera PQRS ya no espera los segundos de carga del modelo.
@@ -80,12 +74,24 @@ def salud() -> dict:
 
 @app.get("/api/catalogo", tags=["Sistema"])
 def catalogo_publico(db: DB) -> dict:
-    """Listas cerradas que usan los formularios y filtros del frontend."""
+    """Listas que usan los formularios y filtros del frontend.
+    Categorías y áreas son las de la empresa de la petición."""
     return {
         "tipos": catalogo.TIPOS,
-        "categorias": catalogo.CATEGORIAS,
+        "categorias": {c.codigo: c.nombre for c in taxonomia.categorias_activas(db)},
         "prioridades": catalogo.PRIORIDADES,
         "estados": catalogo.ESTADOS,
+        "semaforos": catalogo.SEMAFOROS,
         "areas": [{"id": a.id, "codigo": a.codigo, "nombre": a.nombre}
-                  for a in db.scalars(select(Area).order_by(Area.nombre)).all()],
+                  for a in db.scalars(select(Area).where(Area.activo.is_(True)).order_by(Area.nombre)).all()],
     }
+
+
+@app.get("/api/catalogos/estados", response_model=list[EstadoCatalogoOut], tags=["Sistema"])
+def catalogo_estados() -> list[dict]:
+    """Estados del flujo de una PQRS, en orden, con su etiqueta en español y a qué estados puede pasar."""
+    return [
+        {"codigo": codigo, "etiqueta": etiqueta, "final": codigo in catalogo.ESTADOS_FINALES,
+         "siguientes": [e for e in catalogo.ESTADOS if e in catalogo.TRANSICIONES[codigo]]}
+        for codigo, etiqueta in catalogo.ESTADOS.items()
+    ]
