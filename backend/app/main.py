@@ -23,11 +23,14 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    Base.metadata.create_all(bind=engine)
-    with SessionLocal() as db:
-        asegurar_areas(db)
-        if settings.seed_demo:
-            cargar_demo(db)
+    # Esquema multiempresa: las tablas, las áreas y los datos demo los crean
+    # db/sql/valdren_todo_en_uno.sql y scripts/migrar_sqlite.py, no la API.
+    # Base.metadata.create_all(bind=engine)
+    # with SessionLocal() as db:
+    #     asegurar_areas(db)
+    #     if settings.seed_demo:
+    #         cargar_demo(db)
+
     # Carga el modelo de IA en segundo plano: la API arranca de inmediato y
     # la primera PQRS ya no espera los segundos de carga del modelo.
     if settings.ia_habilitada and settings.precalentar_modelo:
