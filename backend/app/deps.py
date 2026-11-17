@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Annotated
 
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -26,6 +26,7 @@ def _no_autenticado(detalle: str = "Sesión inválida o expirada") -> HTTPExcept
 
 
 def get_usuario_actual(
+    request: Request,
     db: DB,
     credenciales: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
 ) -> Usuario:
@@ -33,6 +34,9 @@ def get_usuario_actual(
         raise _no_autenticado("Debes iniciar sesión")
     try:
         carga = leer_token(credenciales.credentials)
+        # get_db() ya fijó request.state.empresa_id: un token de otra empresa no sirve aquí.
+        if carga["empresa_id"] != str(request.state.empresa_id):
+            raise _no_autenticado()
         usuario = db.get(Usuario, int(carga["sub"]))
     except (jwt.PyJWTError, KeyError, ValueError):
         raise _no_autenticado() from None

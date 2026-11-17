@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import secrets
 from datetime import datetime, timedelta, timezone
+from uuid import UUID
 import jwt
 
 from app.config import settings
@@ -36,11 +37,13 @@ def verificar_password(password: str, guardado: str) -> bool:
         return False
 
 
-def crear_token(usuario_id: int, rol: str) -> str:
+def crear_token(usuario_id: int, rol: str, empresa_id: UUID | str) -> str:
+    """El token queda atado a la empresa: no sirve en el subdominio de otra."""
     ahora = datetime.now(timezone.utc)
     carga = {
         "sub": str(usuario_id),
         "rol": rol,
+        "empresa_id": str(empresa_id),
         "iat": ahora,
         "exp": ahora + timedelta(minutes=settings.access_token_minutos),
     }
