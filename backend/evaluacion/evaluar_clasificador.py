@@ -21,17 +21,19 @@ sys.path.insert(0, str(RAIZ.parent))
 
 from app.config import settings  # noqa: E402
 from app.services.clasificador import clasificar  # noqa: E402
+from evaluacion.taxonomia_demo import categorias_permitidas  # noqa: E402
 
 CAMPOS = ("tipo", "categoria", "prioridad")
 
 
 def evaluar(modo: str) -> dict:
     casos = json.loads((RAIZ / "dataset_pqrs.json").read_text(encoding="utf-8"))
+    categorias = categorias_permitidas()
     filas, tiempos, fallbacks = [], [], 0
     aciertos = {c: 0 for c in CAMPOS}
 
     for caso in casos:
-        r = clasificar(caso["asunto"], caso["descripcion"], usar_ia=(modo == "ia"))
+        r = clasificar(caso["asunto"], caso["descripcion"], categorias, usar_ia=(modo == "ia"))
         if modo == "ia" and r.origen != "ia":
             fallbacks += 1
         tiempos.append(r.duracion_ms)

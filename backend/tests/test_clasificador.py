@@ -8,7 +8,15 @@ from pathlib import Path
 import pytest
 
 from app.services import catalogo, clasificador
-from app.services.clasificador import OllamaNoDisponible, clasificar
+from app.services.clasificador import CategoriaPermitida, OllamaNoDisponible
+from app.services.clasificador import clasificar as _clasificar
+from evaluacion.taxonomia_demo import categorias_permitidas
+
+CATEGORIAS = categorias_permitidas()
+
+
+def clasificar(asunto, descripcion, usar_ia=None, categorias=None):
+    return _clasificar(asunto, descripcion, CATEGORIAS if categorias is None else categorias, usar_ia=usar_ia)
 
 
 def _respuesta(**campos) -> str:
@@ -18,33 +26,40 @@ def _respuesta(**campos) -> str:
     return json.dumps(base)
 
 
-def test_catalogo_y_contrato_de_ia_estan_sincronizados():
-    assert set(typing.get_args(clasificador.Categoria)) == set(catalogo.CATEGORIAS)
+def test_contrato_de_ia_usa_los_catalogos_fijos():
     assert set(typing.get_args(clasificador.Tipo)) == set(catalogo.TIPOS)
     assert set(typing.get_args(clasificador.Prioridad)) == set(catalogo.PRIORIDADES)
-    assert set(catalogo.CATEGORIA_A_AREA) == set(catalogo.CATEGORIAS)
-    assert set(catalogo.CATEGORIA_A_AREA.values()) <= set(catalogo.AREAS)
 
 
-def test_esquemas_de_api_usan_el_mismo_catalogo():
+def test_las_categorias_del_prompt_y_del_esquema_son_las_de_la_empresa():
+    propias = [CategoriaPermitida("acueducto", "Acueducto", "agua, presión, medidor"),
+               CategoriaPermitida("aseo", "Aseo", None)]
+    prompt = clasificador.construir_prompt_sistema(propias)
+    assert "acueducto: agua, presión, medidor" in prompt and "aseo: Aseo" in prompt
+    assert "facturacion" not in prompt
+    assert clasificador.esquema_respuesta(["acueducto", "aseo"])["properties"]["categoria"]["enum"] == [
+        "acueducto", "aseo"]
+
+
+def test_esquemas_de_api_usan_el_mismo_catalogo_de_estados():
     pytest.importorskip("email_validator")
     from app import schemas
 
-    assert set(typing.get_args(schemas.CategoriaLit)) == set(catalogo.CATEGORIAS)
     assert set(typing.get_args(schemas.EstadoLit)) == set(catalogo.ESTADOS)
+    assert set(catalogo.TRANSICIONES) == set(catalogo.ESTADOS)
 
 
 def test_respuesta_valida_de_la_ia(monkeypatch):
-    monkeypatch.setattr(clasificador, "_llamar_ollama", lambda mensajes: _respuesta())
+    monkeypatch.setattr(clasificador, "_llamar_ollama", lambda mensajes, esquema: _respuesta())
     r = clasificar("Cobro", "Me cobraron dos veces la factura de octubre.", usar_ia=True)
     assert (r.origen, r.tipo, r.categoria, r.prioridad) == ("ia", "R", "facturacion", "alta")
-    assert r.area == "facturacion_cartera"  # el área la decide el backend, no el modelo
     assert r.error is None
+    assert r.respuesta_cruda["categoria"] == "facturacion"  # se guarda en Clasificacion.respuesta_cruda
 
 
 def test_normaliza_variantes_que_devuelve_el_modelo(monkeypatch):
     monkeypatch.setattr(clasificador, "_llamar_ollama",
-                        lambda m: _respuesta(tipo="Reclamo", prioridad="Crítica", categoria="Soporte técnico"))
+                        lambda m, e: _respuesta(tipo="Reclamo", prioridad="Crítica", categoria="Soporte técnico"))
     r = clasificar("Falla", "La plataforma no carga desde ayer y no puedo trabajar.", usar_ia=True)
     assert (r.tipo, r.prioridad, r.categoria) == ("R", "critica", "soporte_tecnico")
 
@@ -52,7 +67,7 @@ def test_normaliza_variantes_que_devuelve_el_modelo(monkeypatch):
 def test_json_invalido_reintenta_y_usa_respaldo(monkeypatch):
     llamadas = []
 
-    def falsa(mensajes):
+    def falsa(mensajes, esquema):
         llamadas.append(1)
         return "esto no es json"
 
@@ -64,16 +79,35 @@ def test_json_invalido_reintenta_y_usa_respaldo(monkeypatch):
 
 
 def test_categoria_inventada_por_la_ia_se_rechaza(monkeypatch):
-    monkeypatch.setattr(clasificador, "_llamar_ollama", lambda m: _respuesta(categoria="marketing"))
+    monkeypatch.setattr(clasificador, "_llamar_ollama", lambda m, e: _respuesta(categoria="marketing"))
     r = clasificar("Cobro", "Me cobraron dos veces la factura de octubre.", usar_ia=True)
     assert r.origen == "reglas"
-    assert r.categoria in catalogo.CATEGORIAS
+    assert r.categoria in {c.codigo for c in CATEGORIAS}
+    assert "fuera del catálogo" in r.error
+
+
+def test_sin_categorias_no_se_llama_a_la_ia(monkeypatch):
+    def no_debe_llamarse(mensajes, esquema):
+        raise AssertionError("no hay categorías: la IA no tiene de dónde elegir")
+
+    monkeypatch.setattr(clasificador, "_llamar_ollama", no_debe_llamarse)
+    r = clasificar("Cobro", "Me cobraron dos veces la factura de octubre.", usar_ia=True, categorias=[])
+    assert (r.origen, r.categoria, r.tipo) == ("reglas", None, "R")
+
+
+def test_reglas_usan_las_palabras_clave_de_la_empresa():
+    propias = [CategoriaPermitida("acueducto", "Acueducto", palabras_clave=("agua", "medidor")),
+               CategoriaPermitida("otro", "Otro")]
+    assert clasificar("Sin agua", "No llega el agua desde el lunes en mi barrio.", usar_ia=False,
+                      categorias=propias).categoria == "acueducto"
+    assert clasificar("Ruido", "Los vecinos hacen mucho ruido en la noche y nadie hace nada.", usar_ia=False,
+                      categorias=propias).categoria == "otro"
 
 
 def test_ollama_apagado_no_reintenta(monkeypatch):
     llamadas = []
 
-    def caido(mensajes):
+    def caido(mensajes, esquema):
         llamadas.append(1)
         raise OllamaNoDisponible("sin conexión")
 
@@ -84,7 +118,7 @@ def test_ollama_apagado_no_reintenta(monkeypatch):
 
 
 def test_regla_de_seguridad_eleva_la_prioridad(monkeypatch):
-    monkeypatch.setattr(clasificador, "_llamar_ollama", lambda m: _respuesta(prioridad="baja"))
+    monkeypatch.setattr(clasificador, "_llamar_ollama", lambda m, e: _respuesta(prioridad="baja"))
     r = clasificar("Cobro", "Si no me devuelven el dinero pondré una tutela.", usar_ia=True)
     assert r.prioridad == "critica"
     assert "regla de seguridad" in r.justificacion
@@ -92,7 +126,7 @@ def test_regla_de_seguridad_eleva_la_prioridad(monkeypatch):
 
 def test_resumen_oculta_numeros_de_documento(monkeypatch):
     monkeypatch.setattr(clasificador, "_llamar_ollama",
-                        lambda m: _respuesta(resumen="Cliente con cédula 1.023.456.789 reporta cobro doble."))
+                        lambda m, e: _respuesta(resumen="Cliente con cédula 1.023.456.789 reporta cobro doble."))
     r = clasificar("Cobro", "Me cobraron dos veces la factura de octubre.", usar_ia=True)
     assert "1.023.456.789" not in r.resumen and "[dato oculto]" in r.resumen
 
