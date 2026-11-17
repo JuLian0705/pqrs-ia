@@ -85,8 +85,8 @@ erDiagram
         string prioridad "baja | media | alta | critica"
         text resumen
         string clasificado_por "ia | reglas | humano"
-        string estado "abierto | en_proceso | resuelto"
-        datetime fecha_vencimiento
+        string estado "radicada | en_area | asignada | en_gestion | esperando_ciudadano | en_revision | respondida | cerrada | trasladada"
+        date fecha_vencimiento
         int cliente_id FK
         int asignado_a_id FK
         int area_id FK
@@ -106,13 +106,34 @@ erDiagram
 
 ## 4. Máquina de estados de una PQRS
 
+Las transiciones permitidas están en `backend/app/services/catalogo.py` (`TRANSICIONES`) y solo
+`services/flujo.py` cambia el estado. La base exige responsable en `asignada`, `en_gestion` y
+`en_revision`: si nadie lo tiene, queda asignado quien hace el cambio.
+
 ```mermaid
 stateDiagram-v2
-    [*] --> Abierto: radicación
-    Abierto --> EnProceso: empleado toma el caso
-    Abierto --> Resuelto: respuesta directa
-    EnProceso --> Resuelto: respuesta al ciudadano (obligatoria)
-    Resuelto --> EnProceso: reabrir
+    [*] --> radicada: radicación (radicado y vencimiento los pone la base)
+    radicada --> en_area: clasificación (IA, reglas o humano) con área
+    radicada --> asignada
+    radicada --> en_gestion
+    en_area --> asignada: asignar a un gestor
+    en_area --> en_gestion: tomar caso
+    asignada --> en_area: quitar responsable
+    asignada --> en_gestion
+    en_gestion --> esperando_ciudadano: plazo suspendido (Ley 1755 art. 17)
+    esperando_ciudadano --> en_gestion: el plazo se corre los días suspendidos
+    en_gestion --> en_revision
+    en_revision --> en_gestion: devuelta
+    en_gestion --> respondida: respuesta al ciudadano (obligatoria)
+    en_revision --> respondida
+    respondida --> en_gestion: reabrir
+    respondida --> cerrada
+    radicada --> trasladada: por competencia (motivo obligatorio)
+    en_area --> trasladada
+    asignada --> trasladada
+    en_gestion --> trasladada
+    cerrada --> [*]
+    trasladada --> [*]
 ```
 
 ## 5. Decisiones de diseño

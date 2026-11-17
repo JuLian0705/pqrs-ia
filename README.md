@@ -116,7 +116,7 @@ En la pantalla de inicio de sesión, un clic sobre cada usuario llena el formula
 1. Entra como **ciudadano**, ve a *Radicar PQRS* y escribe, por ejemplo: *"Me cobraron dos veces la factura de noviembre en mi tarjeta. Solicito el reembolso."*
 2. Observa el radicado y el estado *Analizando…*; en segundos aparecen el tipo y el área responsable.
 3. Sal y entra como **empleado de Facturación**: la PQRS aparece en la bandeja con su prioridad.
-4. Ábrela: revisa el **análisis de la IA** (resumen, justificación, modelo y tiempo). Pulsa *Tomar caso*, responde y márcala como *Resuelto*.
+4. Ábrela: revisa el **análisis de la IA** (resumen, justificación, modelo y tiempo). Pulsa *Tomar caso*, responde y márcala como *Respondida*.
 5. Vuelve como **ciudadano**: el seguimiento muestra cada cambio y la respuesta.
 6. Entra como **administrador** y abre *Métricas*.
 
@@ -124,10 +124,16 @@ En la pantalla de inicio de sesión, un clic sobre cada usuario llena el formula
 
 ## Pruebas y evaluación
 
-**Pruebas del backend** (unitarias + integración por criterio de aceptación):
+**Pruebas del backend** (unitarias + integración por criterio de aceptación). Las de integración
+corren contra PostgreSQL: necesitan una base **desechable** (su nombre debe contener `test` o `prueba`,
+porque el esquema `valdren` se borra y se crea de nuevo con `db/sql/valdren_todo_en_uno.sql`) y un
+usuario que pueda crear el esquema. La API de pruebas trabaja con `SET ROLE valdren_app`, así el RLS
+se aplica como en producción. Sin `TEST_DATABASE_URL` solo corren las unitarias.
 
 ```powershell
 cd backend
+$env:TEST_DATABASE_URL="postgresql+psycopg://postgres:CLAVE@localhost:5432/valdren_test"
+# opcionales: $env:VALDREN_SQL="C:\ruta\esquema.sql"; $env:TEST_APP_ROLE="valdren_app"
 pytest -v
 ```
 
