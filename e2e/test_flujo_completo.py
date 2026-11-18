@@ -87,37 +87,68 @@ def test_flujo_completo_de_una_pqrs(page: Page):
     # CA2, CA3, CA4 — se guarda, se clasifica con IA y se asigna el área
     radicado = page.get_by_test_id("detalle-radicado").inner_text()
     expect(page.get_by_test_id("detalle-tipo")).to_be_visible(timeout=TIEMPO_IA_MS)
+    # Plazo en días hábiles calculado por el backend (semáforo), no en días calendario
+    expect(page.get_by_test_id("plazo-restante")).to_contain_text("hábil")
+    expect(page.get_by_test_id("plazo-restante")).to_have_attribute("data-semaforo", "a_tiempo")
     captura(page, "04_pqrs_radicada_y_clasificada")
     salir(page)
 
-    # CA5 — el empleado del área la ve, la toma, responde y la resuelve
+    # CA5 — el empleado del área la ve, la toma, responde y la gestiona hasta cerrarla
     iniciar_sesion(page, *EMPLEADO)
     fila = page.locator(f'[data-testid="fila-pqrs"][data-radicado="{radicado}"]')
     expect(fila, "La PQRS no llegó al área de Facturación: revisa cómo la clasificó la IA").to_be_visible(
         timeout=20000
     )
+    expect(fila).to_have_attribute("data-estado", "en_area")
+    expect(fila.get_by_test_id("insignia-vencimiento")).to_contain_text("hábil")
     captura(page, "05_bandeja_empleado")
     fila.click()
     expect(page.get_by_test_id("panel-ia")).to_be_visible()
+    expect(page.get_by_test_id("clasificacion-item").first).to_be_visible()
     captura(page, "06_detalle_con_analisis_ia")
 
     page.get_by_test_id("btn-tomar").click()
-    expect(page.get_by_test_id("insignia-estado")).to_have_text("En proceso")
+    expect(page.get_by_test_id("insignia-estado")).to_have_text("En gestión")
+
+    # Nota interna: queda separada de las respuestas al ciudadano
+    page.get_by_test_id("respuesta-interna").check()
+    page.get_by_test_id("respuesta-texto").fill("Validar con cartera el reverso antes de responder.")
+    page.get_by_test_id("respuesta-enviar").click()
+    expect(page.get_by_test_id("alerta-exito")).to_contain_text("Nota interna guardada")
+    expect(page.get_by_test_id("notas-internas")).to_contain_text("Validar con cartera")
+    page.get_by_test_id("respuesta-interna").uncheck()
+
     page.get_by_test_id("respuesta-texto").fill(
         "Hola, confirmamos el cobro duplicado. El reembolso se verá reflejado en su tarjeta en 5 días hábiles."
     )
     page.get_by_test_id("respuesta-enviar").click()
     expect(page.get_by_test_id("alerta-exito")).to_contain_text("Respuesta enviada")
-    page.get_by_test_id("estado-nuevo").select_option("resuelto")
+    expect(page.get_by_test_id("respuestas-ciudadano")).to_contain_text("confirmamos el cobro duplicado")
+    expect(page.get_by_test_id("respuestas-ciudadano")).not_to_contain_text("Validar con cartera")
+
+    # El selector solo ofrece las transiciones válidas desde "En gestión"
+    selector = page.get_by_test_id("estado-nuevo")
+    expect(selector.locator("option")).to_have_count(4)  # esperando_ciudadano, en_revision, respondida, trasladada
+    expect(selector.locator('option[value="cerrada"]')).to_have_count(0)
+    selector.select_option("respondida")
     page.get_by_test_id("estado-guardar").click()
-    expect(page.get_by_test_id("insignia-estado")).to_have_text("Resuelto")
-    captura(page, "07_caso_gestionado_y_resuelto")
+    expect(page.get_by_test_id("insignia-estado")).to_have_text("Respondida")
+    expect(page.get_by_test_id("estado-error")).to_have_count(0)
+
+    page.get_by_test_id("estado-nuevo").select_option("cerrada")
+    page.get_by_test_id("estado-guardar").click()
+    expect(page.get_by_test_id("insignia-estado")).to_have_text("Cerrada")
+    expect(page.get_by_test_id("estado-sin-opciones")).to_be_visible()  # estado final: sin transiciones
+    expect(page.get_by_test_id("btn-tomar")).to_have_count(0)
+    captura(page, "07_caso_gestionado_y_cerrado")
     salir(page)
 
-    # CA6 — el ciudadano ve el historial y la respuesta
+    # CA6 — el ciudadano ve el historial y la respuesta, pero no la nota interna
     iniciar_sesion(page, email_nuevo, CLAVE_NUEVO)
     page.get_by_text(radicado).click()
     expect(page.get_by_test_id("linea-tiempo")).to_contain_text("confirmamos el cobro duplicado")
+    expect(page.get_by_test_id("linea-tiempo")).not_to_contain_text("Validar con cartera")
+    expect(page.get_by_test_id("insignia-estado")).to_have_text("Cerrada")
     captura(page, "08_seguimiento_del_ciudadano")
     salir(page)
 
@@ -125,4 +156,5 @@ def test_flujo_completo_de_una_pqrs(page: Page):
     iniciar_sesion(page, *ADMIN)
     page.goto(f"{BASE}/metricas")
     expect(page.get_by_test_id("metricas")).to_be_visible()
+    expect(page.get_by_test_id("grafica-estados")).to_be_visible()
     captura(page, "09_metricas_gerencia")
