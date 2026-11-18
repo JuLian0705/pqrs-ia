@@ -12,7 +12,7 @@ from sqlalchemy import select
 from app.config import settings
 from app.deps import DB
 from app.models import Area
-from app.routers import asistente_ai, auth, gestion, pqrs
+from app.routers import asistente_ai, auth, gestion, plataforma, pqrs
 from app.schemas import EstadoCatalogoOut
 from app.services import catalogo, taxonomia
 from app.services.clasificador import ollama_disponible, precalentar_modelo
@@ -53,6 +53,7 @@ app.include_router(auth.router)
 app.include_router(pqrs.router)
 app.include_router(gestion.router)
 app.include_router(asistente_ai.router)
+app.include_router(plataforma.router)  # consola de Valcode: sesión y tokens propios
 
 
 @app.get("/api/salud", tags=["Sistema"])
