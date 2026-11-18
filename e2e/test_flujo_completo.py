@@ -69,7 +69,6 @@ def test_flujo_completo_de_una_pqrs(page: Page):
     page.get_by_test_id("registro-nombre").fill("María Fernanda Ruiz")
     page.get_by_test_id("registro-email").fill(email_nuevo)
     page.get_by_test_id("registro-password").fill(CLAVE_NUEVO)
-    page.get_by_test_id("registro-confirmacion").fill(CLAVE_NUEVO)
     page.get_by_test_id("registro-acepta").check()
     captura(page, "02_registro")
     page.get_by_test_id("registro-enviar").click()
