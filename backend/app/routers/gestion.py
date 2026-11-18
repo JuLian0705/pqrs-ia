@@ -6,7 +6,7 @@ from collections import Counter
 from datetime import timedelta
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, status
-from sqlalchemy import Select, case, distinct, func, or_, select, text
+from sqlalchemy import Select, Text, case, cast, distinct, func, or_, select, text
 
 from app.database import ahora_utc
 from app.deps import DB, Admin, Personal
@@ -91,7 +91,8 @@ def bandeja(
 
     # Orden de atención: pendientes primero, luego por prioridad, vencimiento y antigüedad
     finalizadas_al_final = case((Pqrs.estado.in_(catalogo.ESTADOS_FINALES), 1), else_=0)
-    peso_prioridad = case(catalogo.PRIORIDAD_PESO, value=Pqrs.prioridad, else_=0)
+    # prioridad es un enum de PostgreSQL: se compara como texto (enum = varchar no existe)
+    peso_prioridad = case(catalogo.PRIORIDAD_PESO, value=cast(Pqrs.prioridad, Text), else_=0)
     consulta = consulta.order_by(
         finalizadas_al_final, peso_prioridad.desc(), Pqrs.fecha_vencimiento.asc(), Pqrs.creado_en.asc()
     ).limit(limite)
