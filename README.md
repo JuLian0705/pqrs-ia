@@ -122,6 +122,25 @@ En la pantalla de inicio de sesión, un clic sobre cada usuario llena el formula
 
 ---
 
+## Consola de plataforma (Valcode)
+
+API en `/api/plataforma` para el equipo de Valcode: empresas, plantillas por sector, módulos, consumo,
+planes, festivos y operadores. Usa **otra conexión** (usuario `valdren_plataforma`, que ve todas las
+empresas) y **otros tokens** (los de empresa no sirven aquí ni al revés). Solo devuelve conteos y
+configuración, nunca asuntos, descripciones ni datos de ciudadanos.
+
+```powershell
+# backend/.env
+DATABASE_URL_PLATAFORMA=postgresql+psycopg://valdren_plataforma:CLAVE@localhost:5432/valdren
+PLATAFORMA_TOKEN_MINUTOS=120
+
+# primer operador (pide la contraseña sin mostrarla)
+cd backend
+python -m app.cli crear-operador --nombre "Ana Pérez" --email ana@valcode.co
+```
+
+Cada acción de un operador queda como una línea JSON en el logger `valdren.plataforma.auditoria`.
+
 ## Pruebas y evaluación
 
 **Pruebas del backend** (unitarias + integración por criterio de aceptación). Las de integración
