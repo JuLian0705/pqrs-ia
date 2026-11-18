@@ -42,10 +42,13 @@ class Settings:
     app_version: str = "1.0.0-prototipo"
 
     database_url: str = field(default_factory=lambda: os.getenv("DATABASE_URL", "sqlite:///./pqrs.db"))
+    # Consola de Valcode: usuario valdren_plataforma (ve todas las empresas). Vacío = consola apagada.
+    database_url_plataforma: str = field(default_factory=lambda: os.getenv("DATABASE_URL_PLATAFORMA", ""))
 
     # Seguridad
     secret_key: str = field(default_factory=lambda: os.getenv("SECRET_KEY", "cambia-esta-clave-secreta-en-produccion-2026"))
     access_token_minutos: int = field(default_factory=lambda: int(os.getenv("ACCESS_TOKEN_MINUTOS", "480")))
+    plataforma_token_minutos: int = field(default_factory=lambda: int(os.getenv("PLATAFORMA_TOKEN_MINUTOS", "120")))
     password_iteraciones: int = field(default_factory=lambda: int(os.getenv("PASSWORD_ITERACIONES", "600000")))
 
     # Inteligencia artificial (Llama vía Ollama)
