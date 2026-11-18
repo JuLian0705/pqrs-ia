@@ -23,7 +23,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     # Esquema multiempresa: las tablas, las áreas, las categorías y los datos demo
-    # los crean db/sql/valdren_todo_en_uno.sql y db/scripts/migrar_sqlite.py, no la API.
+    # los crean db/sql/valdren_todo_en_uno.sql y db/scripts/cargar_demo.py, no la API.
 
     # Carga el modelo de IA en segundo plano: la API arranca de inmediato y
     # la primera PQRS ya no espera los segundos de carga del modelo.
