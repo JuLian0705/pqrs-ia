@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Usuario
-from app.security import leer_token
+from app.security import TOKEN_EMPRESA, leer_token
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -34,6 +34,9 @@ def get_usuario_actual(
         raise _no_autenticado("Debes iniciar sesión")
     try:
         carga = leer_token(credenciales.credentials)
+        # Un token de la consola de plataforma no sirve en las rutas de empresa.
+        if carga.get("tipo", TOKEN_EMPRESA) != TOKEN_EMPRESA:
+            raise _no_autenticado()
         # get_db() ya fijó request.state.empresa_id: un token de otra empresa no sirve aquí.
         if carga["empresa_id"] != str(request.state.empresa_id):
             raise _no_autenticado()

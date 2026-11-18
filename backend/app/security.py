@@ -12,6 +12,12 @@ from app.config import settings
 
 ALGORITMO_JWT = "HS256"
 
+# Dos clases de token que nunca se aceptan una en lugar de la otra:
+#   empresa    -> usuarios de una empresa (lleva empresa_id)
+#   plataforma -> operadores de Valcode (sin empresa_id)
+TOKEN_EMPRESA = "empresa"
+TOKEN_PLATAFORMA = "plataforma"
+
 
 def _b64(datos: bytes) -> str:
     return base64.b64encode(datos).decode("ascii")
@@ -42,12 +48,37 @@ def crear_token(usuario_id: int, rol: str, empresa_id: UUID | str) -> str:
     ahora = datetime.now(timezone.utc)
     carga = {
         "sub": str(usuario_id),
+        "tipo": TOKEN_EMPRESA,
         "rol": rol,
         "empresa_id": str(empresa_id),
         "iat": ahora,
         "exp": ahora + timedelta(minutes=settings.access_token_minutos),
     }
     return jwt.encode(carga, settings.secret_key, algorithm=ALGORITMO_JWT)
+
+
+def crear_token_plataforma(operador_id: int) -> str:
+    """Token de un operador de Valcode: sin empresa_id y con vida más corta."""
+    ahora = datetime.now(timezone.utc)
+    carga = {
+        "sub": str(operador_id),
+        "tipo": TOKEN_PLATAFORMA,
+        "iat": ahora,
+        "exp": ahora + timedelta(minutes=settings.plataforma_token_minutos),
+    }
+    return jwt.encode(carga, settings.secret_key, algorithm=ALGORITMO_JWT)
+
+
+def password_temporal() -> str:
+    """Contraseña aleatoria con letras y números (cumple la política del registro)."""
+    while True:
+        clave = secrets.token_urlsafe(12)
+        if any(c.isalpha() for c in clave) and any(c.isdigit() for c in clave):
+            return clave
+
+
+def password_segura(clave: str, minimo: int = 8) -> bool:
+    return len(clave) >= minimo and any(c.isalpha() for c in clave) and any(c.isdigit() for c in clave)
 
 
 def leer_token(token: str) -> dict:
